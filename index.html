@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Moje Kino - v17 ZENITH</title>
+    <title>Moje Kino - v17 ZENITH (+Export)</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700;900&display=swap" rel="stylesheet">
     <style>
@@ -60,7 +60,7 @@
         .nav-item:hover { background: rgba(255,255,255,0.05); color: white; }
         .nav-item.active { background: var(--accent); color: white; box-shadow: 0 5px 20px rgba(229,9,20,0.4); }
 
-        /* --- HERO BANNER (NOWOŚĆ) --- */
+        /* --- HERO BANNER --- */
         .hero-section {
             height: 500px; width: 100%; position: relative; 
             background-size: cover; background-position: center top;
@@ -245,7 +245,7 @@
 
             <div id="view-list" class="view-section hidden" style="padding:40px">
                 <h2>Baza Tytułów</h2>
-                <input type="text" id="listSearch" placeholder="Szukaj..." onkeyup="renderList()" style="padding:15px; font-size:1.1rem">
+                <input type="text" id="listSearch" placeholder="🔍 Szukaj..." onkeyup="renderList()" style="padding:15px; font-size:1.1rem">
                 <div id="listContainer" style="margin-top:20px"></div>
             </div>
 
@@ -257,6 +257,13 @@
                     <button class="btn btn-primary" style="margin-top:10px" onclick="saveSettings()">Zapisz</button>
                     <hr style="border-color:#333; margin:20px 0">
                     <button class="btn" style="width:100%; background:#ffc107; color:black" onclick="massUpdate()">♻ NAPRAW BAZĘ (Zdjęcia, Opisy)</button>
+                    
+                    <hr style="border-color:#333; margin:20px 0">
+                    <div style="display:flex; gap:10px">
+                        <button class="btn" style="background:#333; flex:1" onclick="exportData()">💾 POBIERZ KOPIĘ (EXPORT)</button>
+                        <button class="btn" style="background:#333; flex:1" onclick="document.getElementById('importFile').click()">📂 WGRAJ KOPIĘ (IMPORT)</button>
+                        <input type="file" id="importFile" hidden onchange="importData(this)">
+                    </div>
                 </div>
             </div>
 
@@ -347,7 +354,6 @@
         // --- HOME ---
         function renderHome() {
             const db = getDB();
-            // Hero
             const heroCandidates = db.filter(e => e.backdrop);
             if(heroCandidates.length) {
                 const hero = heroCandidates[Math.floor(Math.random()*heroCandidates.length)];
@@ -359,7 +365,6 @@
                 document.getElementById('heroType').innerText = hero.type;
             }
             
-            // Carousels
             const recent = [...db].sort((a,b)=>b.id-a.id).slice(0,10);
             fillCarousel('recentCarousel', recent);
             fillCarousel('seriesCarousel', db.filter(e=>e.type==='Serial'));
@@ -378,7 +383,6 @@
 
         function heroDetails() { if(currentHeroId) openDetails(currentHeroId); }
 
-        // --- RECS (FILTERED) ---
         async function getRecs() {
             const db = getDB();
             const rated = db.filter(e=>e.rating>=8).slice(0,1);
@@ -391,8 +395,6 @@
                 if(sd.results?.[0]) {
                     const r = await fetch(`${TMDB}/${rated[0].type==='Serial'?'tv':'movie'}/${sd.results[0].id}/recommendations?api_key=${apiKey}&language=pl-PL`);
                     const rd = await r.json();
-                    
-                    // FILTER: Remove already watched
                     const myTitles = new Set(db.map(x => x.title.toLowerCase()));
                     const filtered = rd.results.filter(x => !myTitles.has((x.title||x.name).toLowerCase())).slice(0,10);
 
@@ -409,7 +411,7 @@
             } catch(e){}
         }
 
-        // --- STATS V2 ---
+        // --- STATS ---
         function initFilters() {
             const db = getDB();
             const genres = new Set();
@@ -426,20 +428,18 @@
             if(type!=='all') data = data.filter(e=>e.type===type);
             if(genre!=='all') data = data.filter(e=>e.genre&&e.genre.includes(genre));
 
-            // KPI
             document.getElementById('kpiCount').innerText = data.length;
             const rated = data.filter(e=>e.rating);
             document.getElementById('kpiAvg').innerText = rated.length ? (rated.reduce((a,b)=>a+parseFloat(b.rating),0)/rated.length).toFixed(1) : '-';
             let min = 0; data.forEach(e=>{let m=(e.runtime||"").match(/(\d+)/); if(m) min+=parseInt(m[0])});
             document.getElementById('kpiTime').innerText = Math.floor(min/60)+'h';
 
-            // Actors Rank
             const actors = {};
             data.forEach(e => {
                 if(e.cast) {
                     try {
                         const c = JSON.parse(e.cast);
-                        c.slice(0,5).forEach(a => { // Top 5 cast members per movie
+                        c.slice(0,5).forEach(a => {
                             if(!actors[a.name]) actors[a.name] = {count:0, img:a.profile_path};
                             actors[a.name].count++;
                         });
@@ -447,50 +447,26 @@
                 }
             });
             const topActors = Object.entries(actors).sort((a,b)=>b[1].count - a[1].count).slice(0,5);
-            
             const actList = document.getElementById('actorsList');
-            actList.innerHTML = topActors.map((a,i) => `
-                <div class="actor-rank-item">
-                    <div style="color:#666">#${i+1}</div>
-                    <img src="${a[1].img?IMG+a[1].img:'https://via.placeholder.com/50'}" class="actor-rank-img">
-                    <div>${a[0]}</div>
-                    <div class="actor-rank-count">${a[1].count}</div>
-                </div>
-            `).join('');
-
+            actList.innerHTML = topActors.map((a,i) => `<div class="actor-rank-item"><div style="color:#666">#${i+1}</div><img src="${a[1].img?IMG+a[1].img:'https://via.placeholder.com/50'}" class="actor-rank-img"><div>${a[0]}</div><div class="actor-rank-count">${a[1].count}</div></div>`).join('');
             if(topActors.length) document.getElementById('kpiActor').innerText = topActors[0][0];
-
-            // Charts
             updateCharts(data);
         }
 
         function updateCharts(data) {
-            // Ratings
-            const r = Array(10).fill(0);
-            data.forEach(e=>{if(e.rating) r[Math.round(e.rating)-1]++});
-            if(chartR) chartR.destroy();
-            chartR = new Chart(document.getElementById('chartRatings'), {type:'bar', data:{labels:[1,2,3,4,5,6,7,8,9,10], datasets:[{label:'Oceny', data:r, backgroundColor:'#e50914'}]}, options:{plugins:{legend:{display:false}}, scales:{y:{grid:{color:'#333'}}}}});
+            const r = Array(10).fill(0); data.forEach(e=>{if(e.rating) r[Math.round(e.rating)-1]++});
+            if(chartR) chartR.destroy(); chartR = new Chart(document.getElementById('chartRatings'), {type:'bar', data:{labels:[1,2,3,4,5,6,7,8,9,10], datasets:[{label:'Oceny', data:r, backgroundColor:'#e50914'}]}, options:{plugins:{legend:{display:false}}, scales:{y:{grid:{color:'#333'}}}}});
 
-            // Genres
             const g={}; data.forEach(e=>{if(e.genre)e.genre.split(',').forEach(x=>{let n=x.trim();g[n]=(g[n]||0)+1})});
             const topG = Object.entries(g).sort((a,b)=>b[1]-a[1]).slice(0,5);
-            if(chartG) chartG.destroy();
-            chartG = new Chart(document.getElementById('chartGenres'), {type:'doughnut', data:{labels:topG.map(x=>x[0]), datasets:[{data:topG.map(x=>x[1]), backgroundColor:['#e50914','#b20710','#333','#555','#777'], borderWidth:0}]}, options:{plugins:{legend:{position:'right', labels:{color:'#aaa'}}}}});
+            if(chartG) chartG.destroy(); chartG = new Chart(document.getElementById('chartGenres'), {type:'doughnut', data:{labels:topG.map(x=>x[0]), datasets:[{data:topG.map(x=>x[1]), backgroundColor:['#e50914','#b20710','#333','#555','#777'], borderWidth:0}]}, options:{plugins:{legend:{position:'right', labels:{color:'#aaa'}}}}});
 
-            // Runtime
             const run = {Short:0, Medium:0, Long:0};
-            data.forEach(e=>{
-                let m=(e.runtime||"").match(/(\d+)/); 
-                if(m) {
-                    let v = parseInt(m[0]);
-                    if(v<90) run.Short++; else if(v<140) run.Medium++; else run.Long++;
-                }
-            });
-            if(chartRun) chartRun.destroy();
-            chartRun = new Chart(document.getElementById('chartRuntime'), {type:'pie', data:{labels:['< 90min', '90-140min', '> 140min'], datasets:[{data:[run.Short, run.Medium, run.Long], backgroundColor:['#46d369','#ffc107','#e50914'], borderWidth:0}]}, options:{plugins:{legend:{position:'right', labels:{color:'#aaa'}}}}});
+            data.forEach(e=>{ let m=(e.runtime||"").match(/(\d+)/); if(m) { let v = parseInt(m[0]); if(v<90) run.Short++; else if(v<140) run.Medium++; else run.Long++; }});
+            if(chartRun) chartRun.destroy(); chartRun = new Chart(document.getElementById('chartRuntime'), {type:'pie', data:{labels:['< 90min', '90-140min', '> 140min'], datasets:[{data:[run.Short, run.Medium, run.Long], backgroundColor:['#46d369','#ffc107','#e50914'], borderWidth:0}]}, options:{plugins:{legend:{position:'right', labels:{color:'#aaa'}}}}});
         }
 
-        // --- DETAILS & MODAL ---
+        // --- DETAILS ---
         let currentDetailId = null;
         function openDetails(id) {
             currentDetailId = id;
@@ -502,54 +478,33 @@
             document.getElementById('detMeta').innerHTML = `<span>${e.year||''}</span><span>${e.type}</span><span>⭐ ${e.rating||'-'}</span>`;
             document.getElementById('detDesc').innerText = e.overview || 'Brak opisu';
             
-            // Cast
             let castH = '';
-            if(e.cast) {
-                try {
-                    JSON.parse(e.cast).slice(0,8).forEach(a => {
-                         castH += `<div style="text-align:center; min-width:70px"><img src="${a.profile_path?IMG+a.profile_path:'https://via.placeholder.com/50'}" style="width:60px;height:60px;border-radius:50%;object-fit:cover"><div style="font-size:0.7rem;color:#888">${a.name}</div></div>`;
-                    });
-                } catch(err){}
-            }
+            if(e.cast) { try { JSON.parse(e.cast).slice(0,8).forEach(a => { castH += `<div style="text-align:center; min-width:70px"><img src="${a.profile_path?IMG+a.profile_path:'https://via.placeholder.com/50'}" style="width:60px;height:60px;border-radius:50%;object-fit:cover"><div style="font-size:0.7rem;color:#888">${a.name}</div></div>`; }); } catch(err){} }
             document.getElementById('detCast').innerHTML = castH;
 
-            // Trailer
             let trailer = '';
-            if(e.trailer) {
-                trailer = `<iframe width="100%" height="350" src="https://www.youtube.com/embed/${e.trailer}?rel=0" frameborder="0" allowfullscreen></iframe>`;
-            }
+            if(e.trailer) trailer = `<iframe width="100%" height="350" src="https://www.youtube.com/embed/${e.trailer}?rel=0" frameborder="0" allowfullscreen></iframe>`;
             document.getElementById('detTrailer').innerHTML = trailer;
 
-            // Providers
             let prov = '';
-            if(e.providersData) {
-                try {
-                    JSON.parse(e.providersData).forEach(p => {
-                        prov += `<img src="${IMG+p.logo_path}" style="width:40px;border-radius:8px">`;
-                    });
-                } catch(err){}
-            }
+            if(e.providersData) { try { JSON.parse(e.providersData).forEach(p => { prov += `<img src="${IMG+p.logo_path}" style="width:40px;border-radius:8px">`; }); } catch(err){} }
             document.getElementById('detProv').innerHTML = prov;
         }
 
-        // --- ADD / EDIT LOGIC ---
         function openAddModal() { document.getElementById('addModal').style.display='block'; document.querySelectorAll('#addForm input').forEach(i=>i.value=''); document.getElementById('editId').value=''; }
         
         async function apiSearch() {
             const t = document.getElementById('apiSearch').value;
             const k = localStorage.getItem('tmdb_api_key');
             const ty = document.getElementById('inpType').value === 'Serial' ? 'tv' : 'movie';
-            
             const s = await fetch(`${TMDB}/search/${ty}?api_key=${k}&query=${encodeURIComponent(t)}&language=pl-PL`);
             const d = await s.json();
-            
             if(d.results?.[0]) {
                 const m = d.results[0];
                 const det = await fetch(`${TMDB}/${ty}/${m.id}?api_key=${k}&language=pl-PL&append_to_response=credits,videos`);
                 const full = await det.json();
                 const prov = await fetch(`${TMDB}/${ty}/${m.id}/watch/providers?api_key=${k}`);
                 const pd = await prov.json();
-
                 document.getElementById('inpTitle').value = ty==='tv'?full.name:full.title;
                 document.getElementById('inpYear').value = (ty==='tv'?full.first_air_date:full.release_date)?.substring(0,4);
                 document.getElementById('inpPoster').value = full.poster_path ? IMG+full.poster_path : '';
@@ -558,14 +513,11 @@
                 document.getElementById('inpGenre').value = full.genres?.map(g=>g.name).join(', ');
                 document.getElementById('inpRuntime').value = ty==='tv'?(full.episode_run_time?.[0]+' min'):(full.runtime+' min');
                 if(full.credits?.cast) document.getElementById('inpCast').value = JSON.stringify(full.credits.cast);
-                
                 const vid = full.videos?.results?.find(v=>v.site==='YouTube' && v.type==='Trailer');
                 if(vid) document.getElementById('inpTrailer').value = vid.key;
-                
                 const pl = pd.results?.PL?.flatrate;
                 if(pl) document.getElementById('inpProvData').value = JSON.stringify(pl);
-
-                alert('Znaleziono! Uzupełnij ocenę.');
+                alert('Znaleziono!');
             } else alert('Nie znaleziono');
         }
 
@@ -588,16 +540,12 @@
                 trailer: document.getElementById('inpTrailer').value,
                 providersData: document.getElementById('inpProvData').value
             };
-            
             if(id) db[db.findIndex(e=>e.id==id)] = entry; else db.unshift(entry);
-            setDB(db);
-            document.getElementById('addModal').style.display='none';
-            init();
+            setDB(db); document.getElementById('addModal').style.display='none'; init();
         }
 
         function editFromModal() {
-            document.getElementById('detailModal').style.display='none';
-            openAddModal();
+            document.getElementById('detailModal').style.display='none'; openAddModal();
             const e = getDB().find(x=>x.id===currentDetailId);
             document.getElementById('editId').value = e.id;
             document.getElementById('inpTitle').value = e.title;
@@ -613,15 +561,7 @@
             document.getElementById('inpTrailer').value = e.trailer;
             document.getElementById('inpProvData').value = e.providersData;
         }
-        
-        function deleteFromModal() {
-            if(confirm('Usunąć?')) {
-                setDB(getDB().filter(x=>x.id!==currentDetailId));
-                document.getElementById('detailModal').style.display='none';
-                init();
-            }
-        }
-
+        function deleteFromModal() { if(confirm('Usunąć?')) { setDB(getDB().filter(x=>x.id!==currentDetailId)); document.getElementById('detailModal').style.display='none'; init(); } }
         function renderList() {
              const q = document.getElementById('listSearch').value.toLowerCase();
              const d = getDB().filter(e=>(e.title||'').toLowerCase().includes(q));
@@ -629,10 +569,8 @@
              c.innerHTML = `<table style="width:100%;text-align:left;color:#aaa"><thead><tr><th>Typ</th><th>Tytuł</th><th>Rok</th><th>Ocena</th><th>Akcja</th></tr></thead><tbody>` + 
              d.map(e=>`<tr style="border-bottom:1px solid #333"><td>${e.type}</td><td style="color:white;font-weight:bold">${e.title}</td><td>${e.year}</td><td>${e.rating}</td><td><button class="btn" style="padding:5px" onclick="openDetails(${e.id})">INFO</button></td></tr>`).join('') + `</tbody></table>`;
         }
-
         async function massUpdate() {
-             const k = localStorage.getItem('tmdb_api_key');
-             if(!confirm('Zaktualizować dane?')) return;
+             const k = localStorage.getItem('tmdb_api_key'); if(!confirm('Zaktualizować dane?')) return;
              const db = getDB();
              for(let i=0; i<db.length; i++) {
                  try {
@@ -645,7 +583,6 @@
                          const full = await f.json();
                          const p = await fetch(`${TMDB}/${ty}/${m.id}/watch/providers?api_key=${k}`);
                          const pd = await p.json();
-                         
                          db[i].poster = full.poster_path ? IMG+full.poster_path : db[i].poster;
                          db[i].backdrop = full.backdrop_path;
                          db[i].overview = full.overview;
@@ -656,8 +593,39 @@
              }
              setDB(db); alert('Gotowe!'); location.reload();
         }
-        
         function saveSettings() { localStorage.setItem('tmdb_api_key', document.getElementById('apiKeyInput').value); alert('Zapisano'); }
+        
+        // --- EXPORT / IMPORT ---
+        function exportData() {
+            const data = getDB();
+            const blob = new Blob([JSON.stringify(data, null, 2)], {type: "application/json"});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `moje_kino_backup_${new Date().toISOString().slice(0,10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function importData(input) {
+            const file = input.files[0];
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if(Array.isArray(data)) {
+                        if(confirm(`Import ${data.length} elementów?`)) {
+                            setDB(data);
+                            alert("Sukces!");
+                            location.reload();
+                        }
+                    } else alert("Błąd formatu");
+                } catch(err) { alert("Błąd pliku"); }
+            };
+            reader.readAsText(file);
+            input.value = '';
+        }
 
     </script>
 </body>
